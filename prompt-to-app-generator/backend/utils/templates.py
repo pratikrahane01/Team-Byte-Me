@@ -110,6 +110,99 @@ export default function App() {
 }
 """
 
+FRONTEND_TEMPLATES = [
+    {
+        "id": "saas-landing",
+        "name": "SaaS Landing Page",
+        "category": "Marketing",
+        "desc": "A stunning SaaS product landing page with hero section, features grid, pricing table, and CTA buttons.",
+        "icon": "LayoutTemplate",
+        "color": "from-violet-600 to-indigo-700",
+        "prompt": "Build a premium SaaS product landing page. Include: animated hero with gradient headline and CTA, feature cards grid with icons and descriptions, social proof / testimonials section, 3-tier pricing table with highlighted plan, FAQ accordion, and footer with newsletter signup. Use a dark theme with violet/indigo gradients.",
+    },
+    {
+        "id": "ai-startup",
+        "name": "AI Startup Website",
+        "category": "Technology",
+        "desc": "Futuristic AI company website with animated backgrounds, product demos, and investor-ready sections.",
+        "icon": "Sparkles",
+        "color": "from-cyan-500 to-blue-700",
+        "prompt": "Build a futuristic AI startup website. Include: hero with animated particle background and bold headline about AI, 'How it works' 3-step section, interactive product demo widget, metrics/stats counter section, team grid, integration logos, and a CTA section. Use a dark theme with cyan/blue neon accents.",
+    },
+    {
+        "id": "portfolio",
+        "name": "Portfolio Website",
+        "category": "Personal",
+        "desc": "A sleek developer/designer portfolio with project showcase, skills, and contact form.",
+        "icon": "User",
+        "color": "from-rose-500 to-pink-700",
+        "prompt": "Build a stunning personal portfolio website for a full-stack developer. Include: hero with name, role, and animated typing effect, about section with photo placeholder and bio, skills grid with progress bars, featured projects with hover cards showing tech stack tags, timeline for work experience, and a contact form. Use a dark modern theme with rose/pink accents.",
+    },
+    {
+        "id": "restaurant",
+        "name": "Restaurant Website",
+        "category": "Food & Beverage",
+        "desc": "Elegant restaurant website with menu, reservations, gallery, and location sections.",
+        "icon": "UtensilsCrossed",
+        "color": "from-amber-500 to-orange-600",
+        "prompt": "Build an elegant restaurant website. Include: cinematic hero with restaurant name and 'Reserve a Table' CTA, tabbed menu section (Starters, Mains, Desserts, Drinks) with dish cards showing name, description, and price, photo gallery grid, reservation form with date/time/guests picker, chef's story section, and Google Maps embed placeholder. Use a warm, dark theme with amber/gold accents.",
+    },
+    {
+        "id": "ecommerce",
+        "name": "E-commerce Store",
+        "category": "Commerce",
+        "desc": "Full-featured online store with product grid, cart, filters, and checkout flow.",
+        "icon": "ShoppingCart",
+        "color": "from-emerald-500 to-teal-700",
+        "prompt": "Build a premium e-commerce store for a fashion brand. Include: hero banner with sale promotion, product grid with category filter tabs (All, New, Sale, Men, Women), product cards with image placeholder, name, price, rating, and Add to Cart button, a slide-out cart drawer with quantity controls and total, and checkout button. Use a dark modern theme with emerald green accents.",
+    },
+    {
+        "id": "agency",
+        "name": "Agency Website",
+        "category": "Business",
+        "desc": "Modern digital agency site with services, portfolio, team, and case studies.",
+        "icon": "Briefcase",
+        "color": "from-slate-600 to-gray-800",
+        "prompt": "Build a modern digital agency website. Include: bold hero with video-background placeholder and animated text, services section (Web Design, Branding, SEO, Marketing) with icon cards, portfolio grid with hover overlays showing project name and category, animated number stats (projects delivered, clients, years), team member cards with social links, and a contact section with form. Use a dark professional theme with subtle grid backgrounds.",
+    },
+    {
+        "id": "blog",
+        "name": "Blog Platform",
+        "category": "Content",
+        "desc": "Clean blogging platform with post cards, categories, newsletter, and article reader.",
+        "icon": "BookOpen",
+        "color": "from-purple-500 to-fuchsia-700",
+        "prompt": "Build a modern blog platform. Include: sticky header with logo, nav links, and search bar, featured post hero card with category tag/read time/author, blog post grid with thumbnail placeholders, title, excerpt, date, and author avatar, sidebar with categories list and newsletter signup, and a mock single article page when a card is clicked. Use a dark theme with purple accents.",
+    },
+    {
+        "id": "dashboard-ui",
+        "name": "Dashboard UI",
+        "category": "Analytics",
+        "desc": "Data-rich analytics dashboard with charts, tables, KPI cards, and live metrics.",
+        "icon": "BarChart3",
+        "color": "from-blue-600 to-violet-700",
+        "prompt": "Build a premium SaaS analytics dashboard. Include: sidebar navigation with icons (Overview, Analytics, Users, Revenue, Settings), top bar with search and user avatar, 4 KPI stat cards (Revenue, Users, Conversion Rate, Churn) with trend indicators, a bar chart for monthly revenue (use SVG or CSS bars), a data table of recent transactions with status badges, and a donut chart for traffic sources. Dark theme with blue/violet accents.",
+    },
+    {
+        "id": "event",
+        "name": "Event Website",
+        "category": "Events",
+        "desc": "Conference or event page with countdown timer, speaker cards, schedule, and ticketing.",
+        "icon": "Calendar",
+        "color": "from-red-500 to-orange-600",
+        "prompt": "Build an event conference website. Include: hero with event name, date/location, and a live countdown timer to the event date, speaker grid with photo placeholders, name, title, and company, multi-day schedule/agenda tabs with talk cards showing time and speaker, 3-tier ticket pricing section (Early Bird, Standard, VIP) with a Buy Ticket CTA, sponsors logo row, and venue map placeholder. Use a bold dark theme with red/orange energy.",
+    },
+    {
+        "id": "fitness",
+        "name": "Fitness Website",
+        "category": "Health",
+        "desc": "Gym or fitness app landing page with workout plans, class schedule, and membership pricing.",
+        "icon": "Dumbbell",
+        "color": "from-lime-500 to-green-700",
+        "prompt": "Build a premium fitness gym website. Include: high-energy hero with gym background image placeholder and 'Start Your Journey' CTA, featured workout programs grid (Weight Training, HIIT, Yoga, Cardio) with difficulty badges, weekly class schedule as an interactive table, membership plans (Basic, Pro, Elite) with feature lists, trainer profiles with specialisation tags, before/after testimonials section, and a BMI calculator widget. Use a dark athletic theme with lime green accents.",
+    },
+]
+
 TEMPLATES = {
     "calculator": {
         "appName": "Calculator",
@@ -119,16 +212,10 @@ TEMPLATES = {
 }
 
 def get_all_templates():
-    """Returns a list of all available templates, without the full code."""
-    return [
-        {
-            "id": template_id,
-            "appName": data["appName"],
-            "description": data["description"],
-        }
-        for template_id, data in TEMPLATES.items()
-    ]
+    """Returns a list of all available templates for the frontend gallery."""
+    return FRONTEND_TEMPLATES
 
 def get_template_by_id(template_id: str):
-    """Returns the full data for a single template by its ID."""
+    """Returns the full data for a single code template by its ID."""
     return TEMPLATES.get(template_id)
+

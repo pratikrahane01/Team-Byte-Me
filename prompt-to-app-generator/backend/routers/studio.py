@@ -6,7 +6,8 @@ import json
 import re
 import hashlib
 from itertools import cycle
-from openai import OpenAI
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 from utils.code_validator import validate_and_fix_react_code
 from utils.templates import get_all_templates, get_template_by_id
@@ -14,19 +15,19 @@ from utils.templates import get_all_templates, get_template_by_id
 # Load .env file variables into the environment
 load_dotenv()
 
-def _load_groq_api_keys():
+def _load_gemini_api_keys():
     keys = []
 
-    joined_keys = os.getenv("GROQ_API_KEYS", "")
+    joined_keys = os.getenv("GEMINI_API_KEYS", "")
     if joined_keys:
         keys.extend([key.strip() for key in re.split(r"[;,]\s*", joined_keys) if key.strip()])
 
     for index in range(1, 10):
-        key = os.getenv(f"GROQ_API_KEY_{index}")
+        key = os.getenv(f"GEMINI_API_KEY_{index}")
         if key and key.strip():
             keys.append(key.strip())
 
-    single_key = os.getenv("GROQ_API_KEY")
+    single_key = os.getenv("GEMINI_API_KEY")
     if single_key and single_key.strip():
         keys.append(single_key.strip())
 
@@ -40,24 +41,23 @@ def _load_groq_api_keys():
     return deduped
 
 
-_groq_api_keys = _load_groq_api_keys()
+_gemini_api_keys = _load_gemini_api_keys()
 
 
-def _load_groq_models():
+def _load_gemini_models():
     models = []
 
-    env_models = os.getenv("GROQ_MODELS", "")
+    env_models = os.getenv("GEMINI_MODELS", "")
     if env_models:
         models.extend([model.strip() for model in re.split(r"[;,]\s*", env_models) if model.strip()])
 
-    single_model = os.getenv("GROQ_MODEL")
+    single_model = os.getenv("GEMINI_MODEL")
     if single_model and single_model.strip():
         models.append(single_model.strip())
 
     # Sensible defaults ordered from lighter to heavier.
     models.extend([
-        "llama-3.3-70b-versatile",
-        "llama-3.1-8b-instant",
+        "gemini-3.5-flash",
     ])
 
     deduped = []
@@ -69,13 +69,13 @@ def _load_groq_models():
     return deduped
 
 
-_groq_models = _load_groq_models()
+_gemini_models = _load_gemini_models()
 
-_groq_clients = [
-    OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
-    for api_key in _groq_api_keys
+_llm_clients = [
+    genai.Client(api_key=api_key)
+    for api_key in _gemini_api_keys
 ]
-_groq_client_cycle = cycle(enumerate(_groq_clients)) if _groq_clients else None
+_llm_client_cycle = cycle(enumerate(_llm_clients)) if _llm_clients else None
 
 
 def _extract_retry_seconds(error_text: str) -> Optional[int]:
@@ -93,28 +93,28 @@ def _extract_retry_seconds(error_text: str) -> Optional[int]:
     return None
 
 
-def _build_user_facing_groq_error(error_text: str) -> str:
+def _build_user_facing_error(error_text: str) -> str:
     lowered = error_text.lower()
     if "quota exceeded" in lowered or "rate limit" in lowered or "error code: 429" in lowered:
         retry_after = _extract_retry_seconds(error_text)
         retry_hint = f" Retry after about {retry_after} seconds." if retry_after else ""
         return (
-            "Groq API quota/rate limit reached for this project."
+            "API quota/rate limit reached for this project."
             f"{retry_hint} "
-            "Try the next Groq key or check quota and billing for the active key/project."
+            "Try the next key or check quota and billing for the active key/project."
         )
 
     if "api key" in lowered and ("invalid" in lowered or "not valid" in lowered):
-        return "Groq API key is invalid or restricted. Verify the configured GROQ_API_KEY values in backend/.env."
+        return "API key is invalid or restricted. Verify the configured GEMINI_API_KEY values in backend/.env."
 
-    return "Groq request failed. Check backend logs for details and verify API key, model availability, and quota."
+    return f"LLM request failed: {error_text}"
 
 
-def _http_exception_for_groq_error(error_text: str) -> HTTPException:
+def _http_exception_for_llm_error(error_text: str) -> HTTPException:
     lowered = error_text.lower()
     if "quota exceeded" in lowered or "rate limit" in lowered or "error code: 429" in lowered:
-        return HTTPException(status_code=429, detail=_build_user_facing_groq_error(error_text))
-    return HTTPException(status_code=500, detail=_build_user_facing_groq_error(error_text))
+        return HTTPException(status_code=429, detail=_build_user_facing_error(error_text))
+    return HTTPException(status_code=500, detail=_build_user_facing_error(error_text))
 
 
 def _is_quota_error(error_text: str) -> bool:
@@ -122,45 +122,58 @@ def _is_quota_error(error_text: str) -> bool:
     return "quota exceeded" in lowered or "resource_exhausted" in lowered or "error code: 429" in lowered
 
 
-def _call_groq_with_rotation(messages, temperature: float, force_json: bool = True):
-    if not _groq_clients:
-        raise RuntimeError("No GROQ_API_KEY entries configured for fallback.")
-    if not _groq_models:
-        raise RuntimeError("No GROQ_MODEL values configured for fallback.")
+def _call_llm_with_rotation(messages, temperature: float, force_json: bool = True):
+    if not _llm_clients:
+        raise RuntimeError("No GEMINI_API_KEY entries configured for fallback.")
+    if not _gemini_models:
+        raise RuntimeError("No GEMINI_MODEL values configured for fallback.")
+
+    system_instruction = None
+    user_contents = []
+    for msg in messages:
+        if msg.get("role") == "system":
+            system_instruction = msg.get("content")
+        else:
+            user_contents.append(msg.get("content", ""))
+    user_prompt = "\n\n".join(user_contents)
 
     last_error = None
-    attempts = len(_groq_clients) * len(_groq_models)
+    attempts = len(_llm_clients) * len(_gemini_models)
 
     for _ in range(attempts):
-        client_index, groq_client = next(_groq_client_cycle)
-        for model in _groq_models:
+        client_index, llm_client = next(_llm_client_cycle)
+        for model in _gemini_models:
             try:
-                print(f"Using Groq fallback key #{client_index + 1} with model {model}.")
-                kwargs = {
-                    "model": model,
-                    "messages": messages,
-                    "temperature": temperature,
-                }
+                print(f"Using LLM fallback key #{client_index + 1} with model {model}.")
+                config_args = {"temperature": temperature}
+                if system_instruction:
+                    config_args["system_instruction"] = system_instruction
                 if force_json:
-                    kwargs["response_format"] = {"type": "json_object"}
-                return groq_client.chat.completions.create(**kwargs)
-            except Exception as groq_error:
-                last_error = groq_error
-                print(f"Groq fallback key #{client_index + 1} with model {model} failed: {groq_error}")
-                if not _is_quota_error(str(groq_error)) and "rate limit" not in str(groq_error).lower():
+                    config_args["response_mime_type"] = "application/json"
+                    
+                response = llm_client.models.generate_content(
+                    model=model,
+                    contents=user_prompt,
+                    config=types.GenerateContentConfig(**config_args)
+                )
+                return response
+            except Exception as llm_error:
+                last_error = llm_error
+                print(f"LLM fallback key #{client_index + 1} with model {model} failed: {llm_error}")
+                if not _is_quota_error(str(llm_error)) and "rate limit" not in str(llm_error).lower():
                     break
 
     if last_error:
         raise last_error
-    raise RuntimeError("Groq fallback failed without a specific error.")
+    raise RuntimeError("LLM fallback failed without a specific error.")
 
 
 def _create_completion(messages, temperature: float, force_json: bool = True):
-    if not _groq_clients:
+    if not _llm_clients:
         raise RuntimeError(
-            "No GROQ_API_KEY values configured. Set GROQ_API_KEYS, GROQ_API_KEY_1, or GROQ_API_KEY in backend/.env."
+            "No GEMINI_API_KEY values configured. Set GEMINI_API_KEYS, GEMINI_API_KEY_1, or GEMINI_API_KEY in backend/.env."
         )
-    return _call_groq_with_rotation(messages, temperature, force_json=force_json)
+    return _call_llm_with_rotation(messages, temperature, force_json=force_json)
 
 
 def _extract_json_payload(content: str) -> Dict[str, Any]:
@@ -465,7 +478,7 @@ def _should_run_improvement_loop(code: str) -> tuple[bool, str]:
     )
 
 
-def _is_groq_rate_limit(error_text: str) -> bool:
+def _is_rate_limit(error_text: str) -> bool:
     lowered = error_text.lower()
     return "rate limit" in lowered or "quota exceeded" in lowered or "error code: 429" in lowered or "rate_limit_exceeded" in lowered
 
@@ -544,7 +557,7 @@ Rules:
     if payload.existingApp:
         user_prompt_content = (
             f"Prompt: {payload.prompt}\n\n"
-            f"Modify existing app:\n{json.dumps(payload.existingApp)}"
+            f"Modify existing app:\n{json.dumps(payload.existingApp, ensure_ascii=False)}"
         )
 
     try:
@@ -559,7 +572,7 @@ Rules:
             temperature=0.3
         )
 
-        content = completion.choices[0].message.content
+        content = completion.text
         print("Raw AI output:", content)
 
         result_json = _extract_json_payload(content)
@@ -569,15 +582,15 @@ Rules:
 
         # Safety check
         if not initial_code or len(initial_code) < 100:
-            print("⚠️ Weak generation, skipping improvement loop")
+            print("[WARN] Weak generation, skipping improvement loop")
             return _normalize_generated_payload(result_json)
 
         should_improve, improvement_reason = _should_run_improvement_loop(initial_code)
         if not should_improve:
-            print(f"⚠️ Skipping improvement loop: {improvement_reason}")
+            print(f"[WARN] Skipping improvement loop: {improvement_reason}")
             return _normalize_generated_payload(result_json)
 
-        print(f"✅ Running improvement loop: {improvement_reason}")
+        print(f"[OK] Running improvement loop: {improvement_reason}")
 
         # =========================
         # STEP 2 & 3: CRITIC & IMPROVER WITH FALLBACK
@@ -607,7 +620,7 @@ Code:
                 force_json=False
             )
 
-            issues = critic_response.choices[0].message.content
+            issues = critic_response.text
             print("Critic Issues:", issues[:300])
 
             improve_prompt = f"""
@@ -641,18 +654,18 @@ Code:
                 force_json=False
             )
 
-            improved_code = improve_response.choices[0].message.content
+            improved_code = improve_response.text
 
             # =========================
             # STEP 4: APPLY IMPROVED CODE
             # =========================
             if not improved_code or len(improved_code) < 100:
-                print("⚠️ Improved code too short or empty, falling back to original code.")
+                print("[WARN] Improved code too short or empty, falling back to original code.")
             else:
                 result_json["components"]["App.jsx"] = improved_code
 
         except Exception as ai_error:
-            print(f"⚠️ AI improvement loop failed: {ai_error}. Falling back to original code.")
+            print(f"[WARN] AI improvement loop failed: {ai_error}. Falling back to original code.")
             # Retain original initial_code in result_json
 
         # =========================
@@ -674,7 +687,7 @@ Code:
 
     except Exception as e:
         print(f"Error during app generation: {e}")
-        raise _http_exception_for_groq_error(str(e)) from e
+        raise _http_exception_for_llm_error(str(e)) from e
 
 
 @router.post("/regenerate-component")
@@ -701,14 +714,14 @@ IMPORTANT RULES:
             ],
             temperature=0.7
         )
-        result_json = json.loads(completion.choices[0].message.content)
+        result_json = json.loads(completion.text)
         return {
             "componentName": req.componentName,
             "code": result_json.get("code", f"export default function {req.componentName}() {{ return <div>Updated {req.componentName}</div>; }}")
         }
     except Exception as e:
-        print(f"Error calling Groq API for regenerate-component: {e}")
-        raise _http_exception_for_groq_error(str(e))
+        print(f"Error calling LLM API for regenerate-component: {e}")
+        raise _http_exception_for_llm_error(str(e))
 
 
 @router.post("/fix-code")
@@ -734,10 +747,10 @@ IMPORTANT RULES:
             ],
             temperature=0.3
         )
-        result_json = json.loads(completion.choices[0].message.content)
+        result_json = json.loads(completion.text)
         return {
             "fixedCode": result_json.get("fixedCode", req.code)
         }
     except Exception as e:
-        print(f"Error calling Groq API for fix-code: {e}")
-        raise _http_exception_for_groq_error(str(e))
+        print(f"Error calling LLM API for fix-code: {e}")
+        raise _http_exception_for_llm_error(str(e))

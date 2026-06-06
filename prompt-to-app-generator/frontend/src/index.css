@@ -97,6 +97,110 @@ body::before {
   to   { transform: rotate(360deg); }
 }
 
+/* ── Dashboard Premium Effects ──────────────────────────── */
+
+/* Breathing glow — used on icon badges and spotlight elements */
+@keyframes breatheGlow {
+  0%,100% { box-shadow: 0 0 12px rgba(124,110,255,0.25), 0 0 0 1px rgba(124,110,255,0.1); }
+  50%      { box-shadow: 0 0 32px rgba(124,110,255,0.55), 0 0 0 1px rgba(124,110,255,0.3); }
+}
+
+/* Rotating gradient border for special cards */
+@keyframes borderSpin {
+  from { --angle: 0deg; }
+  to   { --angle: 360deg; }
+}
+
+/* Stat value count-up flash */
+@keyframes countFlash {
+  0%   { color: #fff; }
+  30%  { color: #c4b5fd; text-shadow: 0 0 12px rgba(196,181,253,0.6); }
+  100% { color: #fff; }
+}
+
+/* Particle float — individual drifts via CSS custom props */
+@keyframes particleFloat {
+  0%,100% { transform: translateY(0) translateX(0); opacity: var(--p-op, 0.3); }
+  50%      { transform: translateY(-24px) translateX(8px); opacity: calc(var(--p-op, 0.3) * 0.4); }
+}
+
+/* Neon sweep — a horizontal light streak across card tops */
+@keyframes neonSweep {
+  0%   { transform: translateX(-100%); opacity: 0; }
+  20%  { opacity: 1; }
+  80%  { opacity: 0.7; }
+  100% { transform: translateX(200%); opacity: 0; }
+}
+
+/* Ripple expand */
+@keyframes rippleOut {
+  from { transform: scale(0); opacity: 0.5; }
+  to   { transform: scale(4); opacity: 0; }
+}
+
+/* Magnetic bounce — for quick action buttons */
+@keyframes magneticBounce {
+  0%,100% { transform: translateY(0); }
+  40%      { transform: translateY(-3px); }
+  70%      { transform: translateY(1px); }
+}
+
+
+/* ── Auth Page Animations ──────────────────────────────────── */
+
+/* Aurora blobs — translate only for GPU compositing */
+@keyframes au1 {
+  0%,100% { transform: translate(0px, 0px) scale(1); }
+  25%     { transform: translate(45px,-35px) scale(1.05); }
+  50%     { transform: translate(-25px, 40px) scale(0.97); }
+  75%     { transform: translate(30px, 15px) scale(1.03); }
+}
+@keyframes au2 {
+  0%,100% { transform: translate(0px, 0px) scale(1); }
+  30%     { transform: translate(-55px, 30px) scale(1.07); }
+  65%     { transform: translate(28px,-28px) scale(0.95); }
+  85%     { transform: translate(-12px, 52px) scale(1.04); }
+}
+@keyframes au3 {
+  0%,100% { transform: translate(0px, 0px) scale(1); }
+  40%     { transform: translate(38px, 28px) scale(1.06); }
+  72%     { transform: translate(-32px,-18px) scale(0.97); }
+}
+
+/* Grid sweep — a subtle shimmer line that glides down */
+@keyframes gridSweep {
+  0%   { transform: translateY(-20%); opacity: 0; }
+  8%   { opacity: 1; }
+  92%  { opacity: 0.7; }
+  100% { transform: translateY(120%); opacity: 0; }
+}
+
+/* Particles — each particle wanders on its own CSS var path */
+@keyframes particleDrift {
+  0%,100% { transform: translate(0,0);                             opacity: var(--p-op); }
+  33%     { transform: translate(var(--p-dx1), var(--p-dy1));      opacity: calc(var(--p-op) * 0.45); }
+  66%     { transform: translate(var(--p-dx2), var(--p-dy2));      opacity: var(--p-op); }
+}
+
+/* Logo — only box-shadow pulses, no geometry change */
+@keyframes logoPulse {
+  0%,100% { box-shadow: 0 6px 28px rgba(124,110,255,0.40); }
+  50%     { box-shadow: 0 6px 44px rgba(124,110,255,0.68), 0 0 80px rgba(124,110,255,0.18); }
+}
+
+/* Input neon glow flash on focus */
+@keyframes inputFocusIn {
+  0%   { box-shadow: 0 0 0 0 rgba(124,110,255,0); }
+  60%  { box-shadow: 0 0 0 4px rgba(124,110,255,0.22), 0 0 18px rgba(124,110,255,0.12); }
+  100% { box-shadow: 0 0 0 3px rgba(124,110,255,0.16), 0 0 12px rgba(124,110,255,0.08); }
+}
+
+/* Reduced-motion: silence all auth animations */
+@media (prefers-reduced-motion: reduce) {
+  .auth-anim { animation: none !important; transition: none !important; }
+}
+
+
 /* ── Utility Classes ───────────────────────────────────────── */
 
 /* Glassmorphism cards */
@@ -355,3 +459,70 @@ body::before {
   height: 1px;
   background: var(--color-border);
 }
+
+/* ── Skeleton shimmer ──────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+/* ── Project Card Preview Scroll ──────────────────────────── */
+
+/*
+  Bidirectional scroll animation:
+  0%  → 45% : ease-in-out scroll down  (≈10s)
+  45% → 50% : hold at bottom           (≈1s pause)
+  50% → 95% : ease-in-out scroll up    (≈10s)
+  95% → 100%: hold at top              (≈1s pause)
+  Total cycle: 22s, repeats infinitely while hovered.
+
+  --scroll-dist is set by JS to the exact pixel offset
+  (imageHeight - containerHeight) so the scroll always
+  reaches the true bottom regardless of image dimensions.
+*/
+@keyframes scrollPreview {
+  0% {
+    transform: translateY(0) translateZ(0);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  45% {
+    transform: translateY(var(--scroll-dist, -55%)) translateZ(0);
+    /* same value at next stop → pause at bottom */
+  }
+  50% {
+    transform: translateY(var(--scroll-dist, -55%)) translateZ(0);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  95% {
+    transform: translateY(0) translateZ(0);
+    /* same value at next stop → pause at top */
+  }
+  100% {
+    transform: translateY(0) translateZ(0);
+  }
+}
+
+/* Resting state — instantly snaps back to top when hover ends */
+.preview-scroll-idle {
+  transform: translateY(0) translateZ(0);
+  will-change: transform;
+}
+
+/* Active scroll — 22s bidirectional loop */
+.preview-scroll-active {
+  animation: scrollPreview 22s infinite;
+  /* timing-function is per-keyframe above */
+  animation-timing-function: linear;
+  will-change: transform;
+}
+
+/* Keep images crisp during GPU compositing */
+.preview-scroll-active img,
+.preview-scroll-idle img {
+  image-rendering: -webkit-optimize-contrast;
+  -webkit-font-smoothing: antialiased;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+}
+

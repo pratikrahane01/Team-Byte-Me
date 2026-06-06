@@ -3,13 +3,14 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   LayoutDashboard, TerminalSquare, FolderOpen, GitBranch,
-  Settings, LayoutTemplate, LogOut, Sparkles,
+  Settings, LayoutTemplate, LogOut, Sparkles, Hammer,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 const links = [
   { name: 'Dashboard',      icon: LayoutDashboard, path: '/app/dashboard' },
-  { name: 'Prompt Studio',  icon: TerminalSquare,  path: '/app/studio',   accent: true },
+  { name: 'Prompt Studio',  icon: TerminalSquare,  path: '/app/studio',      accent: true },
+  { name: 'Stack Forge',    icon: Hammer,          path: '/app/stack-forge', badge: 'New' },
   { name: 'Projects',       icon: FolderOpen,      path: '/app/projects' },
   { name: 'Templates',      icon: LayoutTemplate,  path: '/app/templates' },
   { name: 'Version Control',icon: GitBranch,       path: '/app/versions' },
@@ -77,6 +78,19 @@ export default function Sidebar() {
                     className="ml-auto flex-shrink-0 w-1.5 h-1.5 rounded-full"
                     style={{ background: 'var(--color-green)' }}
                   />
+                )}
+                {link.badge && (
+                  <span
+                    className="ml-auto"
+                    style={{
+                      fontSize: '0.6rem', fontWeight: 800, padding: '2px 6px',
+                      borderRadius: 999, flexShrink: 0,
+                      background: 'linear-gradient(135deg,#7c6eff,#5b4de8)',
+                      color: '#fff', letterSpacing: '0.02em',
+                    }}
+                  >
+                    {link.badge}
+                  </span>
                 )}
               </>
             )}

@@ -1,6 +1,104 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Monitor, Smartphone, Tablet, RotateCw, Loader2, Maximize2, ExternalLink } from 'lucide-react';
+import { Monitor, Smartphone, Tablet, RotateCw, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAppContext } from '../../context/AppContext';
+/* ═══════════════════════════════════════════════════════════════
+   PREVIEW CONTROL BUTTONS
+   Glassmorphic buttons: Expand, Fullscreen, Restore
+═══════════════════════════════════════════════════════════════ */
+function CtrlBtn({ id, onClick, title, children, active = false, danger = false }) {
+  return (
+    <motion.button
+      id={id}
+      onClick={onClick}
+      title={title}
+      whileHover={{
+        scale: 1.12,
+        boxShadow: danger
+          ? '0 0 14px rgba(248,113,113,0.35)'
+          : '0 0 14px rgba(124,110,255,0.40)',
+      }}
+      whileTap={{ scale: 0.90 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+      className="relative flex items-center justify-center rounded-lg"
+      style={{
+        width: 30, height: 30,
+        background: active
+          ? 'rgba(124,110,255,0.20)'
+          : 'rgba(255,255,255,0.055)',
+        border: active
+          ? '1px solid rgba(124,110,255,0.40)'
+          : '1px solid rgba(255,255,255,0.09)',
+        backdropFilter: 'blur(12px)',
+        color: active ? '#a090ff' : '#666680',
+        cursor: 'pointer',
+        transition: 'background 0.18s, border-color 0.18s, color 0.18s',
+      }}
+      onMouseEnter={e => {
+        e.currentTarget.style.color = danger ? '#fca5a5' : '#c0b0ff';
+        e.currentTarget.style.background = danger ? 'rgba(248,113,113,0.10)' : 'rgba(124,110,255,0.15)';
+        e.currentTarget.style.borderColor = danger ? 'rgba(248,113,113,0.30)' : 'rgba(124,110,255,0.35)';
+      }}
+      onMouseLeave={e => {
+        e.currentTarget.style.color = active ? '#a090ff' : '#666680';
+        e.currentTarget.style.background = active ? 'rgba(124,110,255,0.20)' : 'rgba(255,255,255,0.055)';
+        e.currentTarget.style.borderColor = active ? 'rgba(124,110,255,0.40)' : 'rgba(255,255,255,0.09)';
+      }}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
+function PreviewControls({ previewMode, onPreviewModeChange }) {
+  const isExpanded   = previewMode === 'expanded';
+  const isFullscreen = previewMode === 'fullscreen';
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: 8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: 0.1, duration: 0.25 }}
+      className="flex items-center gap-1.5 pl-2"
+      style={{
+        borderLeft: '1px solid rgba(255,255,255,0.06)',
+        marginLeft: 4,
+      }}
+    >
+      {/* ── Expand / Restore Layout ───────────── */}
+      <CtrlBtn
+        id="preview-expand-btn"
+        title={isExpanded ? 'Restore layout  (double-click tab)' : 'Expand preview  (double-click tab)'}
+        active={isExpanded}
+        onClick={() => onPreviewModeChange(isExpanded ? 'normal' : 'expanded')}
+      >
+        <motion.div
+          animate={{ rotate: isExpanded ? 180 : 0 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+        >
+          {isExpanded
+            ? <PanelLeftOpen  size={13} />
+            : <PanelLeftClose size={13} />}
+        </motion.div>
+      </CtrlBtn>
+
+      {/* ── Fullscreen ───────────────────────── */}
+      <CtrlBtn
+        id="preview-fullscreen-btn"
+        title={isFullscreen ? 'Exit fullscreen  (ESC)' : 'Fullscreen preview  (Ctrl+Shift+F)'}
+        active={isFullscreen}
+        onClick={() => onPreviewModeChange(isFullscreen ? 'normal' : 'fullscreen')}
+      >
+        <motion.div
+          animate={isFullscreen ? { rotate: 45, scale: 0.9 } : { rotate: 0, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 22 }}
+        >
+          {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+        </motion.div>
+      </CtrlBtn>
+    </motion.div>
+  );
+}
 
 /* ── Device presets ─────────────────────────────────────── */
 const DEVICES = [
@@ -9,11 +107,36 @@ const DEVICES = [
   { key: 'mobile',  label: 'Mobile',  icon: Smartphone,width: 375,   height: 812  },
 ];
 
-export default function LivePreview({ app }) {
+export default function LivePreview({ app, previewMode = 'normal', onPreviewModeChange }) {
   const [device, setDevice]           = useState('desktop');
   const [iframeSrcDoc, setIframeSrcDoc] = useState('');
   const [isCompiling, setIsCompiling] = useState(false);
   const iframeRef = useRef(null);
+  const { updateAppThumbnail } = useAppContext();
+
+  // Listen for thumbnail from iframe
+  useEffect(() => {
+    const handleMessage = (e) => {
+      if (e.data?.type === 'THUMBNAIL_DATA' && e.data?.data) {
+        updateAppThumbnail(e.data.data);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [updateAppThumbnail]);
+
+  // Trigger capture after compilation finishes and iframe has had time to render
+  useEffect(() => {
+    if (!isCompiling && iframeSrcDoc && iframeRef.current?.contentWindow) {
+      // Small delay to let React fully mount and images load
+      const timer = setTimeout(() => {
+        try {
+          iframeRef.current.contentWindow.postMessage('CAPTURE_THUMBNAIL', '*');
+        } catch (e) {}
+      }, 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [isCompiling, iframeSrcDoc]);
 
   /* ── Helpers ──────────────────────────────────────────── */
   const cleanCode = (code) => {
@@ -34,7 +157,7 @@ export default function LivePreview({ app }) {
   };
 
   const compileApp = () => {
-    if (!app?.components) return;
+    if (!app?.components || Object.keys(app.components).length === 0) return;
     setIsCompiling(true);
     try {
       const components  = Object.keys(app.components);
@@ -146,6 +269,7 @@ ${mountCode}
   <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin><\/script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin><\/script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js" crossorigin="anonymous"><\/script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
   <style>
     body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     #error-overlay { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:#050508; color:#f87171; padding:28px; font-family:monospace; font-size:13px; white-space:pre-wrap; overflow:auto; z-index:9999; border-left:3px solid #f87171; }
@@ -167,6 +291,20 @@ ${mountCode}
       var overlay = document.getElementById('error-overlay');
       overlay.style.display = 'block';
       overlay.textContent = e.message + '\\n\\nFile: ' + (e.filename || '') + '\\nLine: ' + (e.lineno || '');
+    });
+    window.addEventListener('message', function(e) {
+      if (e.data === 'CAPTURE_THUMBNAIL' && window.html2canvas) {
+        // Hide error overlay just in case it's there
+        document.getElementById('error-overlay').style.display = 'none';
+        html2canvas(document.body, { 
+          useCORS: true, 
+          scale: 0.8,
+          backgroundColor: '#000000',
+          logging: false
+        }).then(function(canvas) {
+          window.parent.postMessage({ type: 'THUMBNAIL_DATA', data: canvas.toDataURL('image/jpeg', 0.6) }, '*');
+        }).catch(function(err) {});
+      }
     });
   <\/script>
   <script type="text/babel" data-presets="react">
@@ -253,15 +391,21 @@ ${escapedSource}
 
         {/* Right actions */}
         <div className="flex items-center gap-1">
-          <button
+          <CtrlBtn
             id="refresh-preview-btn"
             onClick={handleRefresh}
-            title="Refresh"
-            className="p-2 rounded-lg transition-all btn-ghost"
-            style={{ color: '#555568' }}
+            title="Refresh preview"
           >
-            <RotateCw size={14} className={isCompiling ? 'animate-spin' : ''} />
-          </button>
+            <RotateCw size={13} className={isCompiling ? 'animate-spin' : ''} />
+          </CtrlBtn>
+
+          {/* Preview mode controls — only shown when onPreviewModeChange is provided */}
+          {onPreviewModeChange && (
+            <PreviewControls
+              previewMode={previewMode}
+              onPreviewModeChange={onPreviewModeChange}
+            />
+          )}
         </div>
       </div>
 

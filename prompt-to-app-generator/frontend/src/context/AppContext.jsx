@@ -1,4 +1,5 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import { api } from '../services/api';
 
 const AppContext = createContext(null);
@@ -36,9 +37,23 @@ export const AppProvider = ({ children }) => {
       }
       
       setCurrentApp(data);
+      
+      // Auto-save project
+      try {
+        const result = await api.saveProject(data);
+        if (result && result.projectId) {
+          data.id = result.projectId;
+          setCurrentApp(data);
+        }
+        await loadProjects();
+      } catch (err) {
+        console.error("Auto-save failed", err);
+        toast.error("App generated, but failed to auto-save project.");
+      }
     } catch (error) {
       console.error("Failed to generate app", error);
-      setGenerationStatus('An error occurred during generation.');
+      const errorMsg = error.response?.data?.detail || error.message || 'An error occurred during generation.';
+      setGenerationStatus(errorMsg);
     } finally {
       setIsGenerating(false);
     }
@@ -49,31 +64,66 @@ export const AppProvider = ({ children }) => {
     loadTemplates();
   }, []);
 
-  const loadProjects = async () => {
+  const loadProjects = useCallback(async () => {
     try {
       const data = await api.getProjects();
       setProjects(data);
     } catch (error) {
       console.error("Failed to load projects", error);
     }
-  };
+  }, []);
 
-  const loadTemplates = async () => {
+  const loadTemplates = useCallback(async () => {
     try {
       const data = await api.getTemplates();
       setTemplates(data);
     } catch (error) {
       console.error("Failed to load templates", error);
     }
-  };
+  }, []);
 
   const deleteProject = async (id) => {
     try {
       await api.deleteProject(id);
-      await loadProjects(); // refresh the list
+      await loadProjects();
     } catch (error) {
       console.error("Failed to delete project", error);
       throw error;
+    }
+  };
+
+  const loadProjectById = async (projectId) => {
+    try {
+      const result = await api.getProjectById(projectId);
+      if (result && result.data) {
+        let appDataPayload = result.data;
+        if (typeof appDataPayload === 'string') {
+          try {
+            appDataPayload = JSON.parse(appDataPayload);
+          } catch (e) {
+            console.error("Failed to parse project data string", e);
+          }
+        }
+        
+        // Ensure ID is attached to the app data
+        const appData = { ...appDataPayload, id: result.id };
+        setCurrentApp(appData);
+        return appData;
+      }
+      return null;
+    } catch (error) {
+      console.error("Failed to load project", error);
+      throw error;
+    }
+  };
+
+  const updateAppThumbnail = async (thumbnailBase64) => {
+    if (!currentApp || !currentApp.id) return;
+    try {
+      await api.updateProject(currentApp.id, { thumbnail: thumbnailBase64 });
+      await loadProjects();
+    } catch (error) {
+      console.error("Failed to save thumbnail", error);
     }
   };
 
@@ -99,8 +149,10 @@ export const AppProvider = ({ children }) => {
       templates,
       generateNewApp, 
       loadProjects,
+      loadProjectById,
       deleteProject,
       updateComponent,
+      updateAppThumbnail,
       setCurrentApp,
       setGenerationStatus
     }}>

@@ -148,12 +148,25 @@ export default function ChatPanel() {
   } = useAppContext();
 
   useEffect(() => {
-    if (location.state?.initialPrompt) setPrompt(location.state.initialPrompt);
-    setMessages([{
-      role: 'assistant',
-      content: 'Hi! Describe the app you want to build, or start from a template below. I\'ll generate it instantly.',
-    }]);
-    setGenerationStatus('');
+    const state = location.state || {};
+    if (state.templatePrompt) {
+      // Auto-trigger generation from a template
+      const msg = state.templateName 
+        ? `Build a "${state.templateName}": ${state.templatePrompt}`
+        : state.templatePrompt;
+      setMessages([{ role: 'assistant', content: `Building your "${state.templateName || 'template'}" — please wait…` }]);
+      setGenerationStatus('');
+      generateNewApp(msg, { isIterative: false });
+      // Clear navigation state so refresh doesn't re-trigger
+      window.history.replaceState({}, document.title);
+    } else {
+      if (state.initialPrompt) setPrompt(state.initialPrompt);
+      setMessages([{
+        role: 'assistant',
+        content: 'Hi! Describe the app you want to build, or start from a template below. I\'ll generate it instantly.',
+      }]);
+      setGenerationStatus('');
+    }
   }, [location.state]);
 
   useEffect(() => {
